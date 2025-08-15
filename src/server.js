@@ -1,13 +1,13 @@
 const express = require('express');
+const { handleGraphQL } = require('./graphql');
 
 const app = express();
 app.use(express.json());
 
-// --- Health ---
+// --- Health (REST) ---
 app.get('/health', (req, res) => res.status(200).json({ status: 'ok' }));
 
-// --- POST /audit ---
-// Logs a single structured audit line to container logs; returns {ok:true}
+// --- REST: POST /audit ---
 app.post('/audit', (req, res) => {
   try {
     const { service, event, entityId, meta } = req.body || {};
@@ -26,9 +26,7 @@ app.post('/audit', (req, res) => {
   }
 });
 
-// --- POST /availability-check ---
-// Validates weekly availability slots for overlaps and optional business-hour bounds.
-// Time strings are "HH:MM:SS". Days: 1=Mon..7=Sun
+// --- REST: POST /availability-check ---
 app.post('/availability-check', (req, res) => {
   try {
     const { slots, businessHours } = req.body || {};
@@ -36,7 +34,6 @@ app.post('/availability-check', (req, res) => {
       return res.status(400).json({ ok: false, error: '`slots` must be an array' });
     }
 
-    // businessHours: [{dayNumber, fromTime, toTime}]
     const bhMap = new Map();
     if (Array.isArray(businessHours)) {
       for (const bh of businessHours) {
@@ -56,7 +53,6 @@ app.post('/availability-check', (req, res) => {
       return { day: d, from, to, location_id: s.location_id ?? null };
     });
 
-    // detect overlaps (same day)
     const overlaps = [];
     for (let i = 0; i < normalized.length; i++) {
       for (let j = i + 1; j < normalized.length; j++) {
@@ -67,7 +63,6 @@ app.post('/availability-check', (req, res) => {
       }
     }
 
-    // out-of-bounds vs businessHours
     const outOfBounds = [];
     for (let i = 0; i < normalized.length; i++) {
       const s = normalized[i];
@@ -85,6 +80,42 @@ app.post('/availability-check', (req, res) => {
   } catch (e) {
     return res.status(400).json({ ok: false, error: String(e) });
   }
+});
+
+// --- GraphQL ---
+app.post('/graphql', handleGraphQL);
+
+// --- GraphiQL (browser IDE) ---
+app.get('/graphiql', (req, res) => {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.end(`<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8"/>
+    <title>GraphiQL - employee-utils</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <link rel="stylesheet" href="https://unpkg.com/graphiql/graphiql.min.css"/>
+    <style>body,html,#graphiql{height:100%;margin:0}</style>
+  </head>
+  <body>
+    <div id="graphiql">Loading...</div>
+    <script crossorigin src="https://unpkg.com/react/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/graphiql/graphiql.min.js"></script>
+    <script>
+      const graphQLFetcher = graphQLParams =>
+        fetch('/graphql', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(graphQLParams)
+        }).then(r => r.json());
+      ReactDOM.render(
+        React.createElement(GraphiQL, { fetcher: graphQLFetcher }),
+        document.getElementById('graphiql'),
+      );
+    </script>
+  </body>
+</html>`);
 });
 
 function toInt(x) {
