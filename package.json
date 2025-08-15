@@ -1,0 +1,14 @@
+{
+  "name": "employee-utils-container",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Audit + availability-check service (Express) for Render container.",
+  "license": "MIT",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "NODE_ENV=development nodemon src/server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
